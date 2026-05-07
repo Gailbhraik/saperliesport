@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MatchStatus {
+  scheduled
+  live
+  completed
+  postponed
+  canceled
+}
+
+model Game {
+  id          String       @id @default(cuid())
+  slug        String       @unique
+  name        String
+  shortName   String?
+  teams       Team[]
+  players     Player[]
+  tournaments Tournament[]
+  matches     Match[]
+  transfers   Transfer[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Team {
+  id           String        @id @default(cuid())
+  gameId        String
+  name          String
+  slug          String
+  country       String?
+  logoUrl       String?
+  foundedYear   Int?
+  bio           String?
+  game          Game          @relation(fields: [gameId], references: [id])
+  rosterEntries TeamRoster[]
+  homeMatches   Match[]       @relation("HomeTeam")
+  awayMatches   Match[]       @relation("AwayTeam")
+  transfersIn   Transfer[]    @relation("TransferToTeam")
+  transfersOut  Transfer[]    @relation("TransferFromTeam")
+  externalRefs  ExternalRef[]
+
+  @@unique([gameId, slug])
+  @@index([name])
+}
+
+model Player {
+  id           String        @id @default(cuid())
+  gameId        String
+  nickname      String
+  realName      String?
+  slug          String
+  country       String?
+  role          String?
+  avatarUrl     String?
+  birthDate     DateTime?
+  bio           String?
+  game          Game          @relation(fields: [gameId], references: [id])
+  rosterEntries TeamRoster[]
+  transfers     Transfer[]
+  externalRefs  ExternalRef[]
+
+  @@unique([gameId, slug])
+  @@index([nickname])
+}
+
+model TeamRoster {
+  id        String    @id @default(cuid())
+  teamId     String
+  playerId   String
+  role       String?
+  startDate  DateTime?
+  endDate    DateTime?
+  active     Boolean   @default(true)
+  team       Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  player     Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, playerId, startDate])
+  @@index([teamId, active])
+  @@index([playerId, active])
+}
+
+model Tournament {
+  id           String        @id @default(cuid())
+  gameId        String
+  name          String
+  slug          String
+  tier          String?
+  location      String?
+  prizePool     String?
+  startDate     DateTime?
+  endDate       DateTime?
+  imageUrl      String?
+  game          Game          @relation(fields: [gameId], references: [id])
+  matches       Match[]
+  externalRefs  ExternalRef[]
+
+  @@unique([gameId, slug])
+  @@index([name])
+}
+
+model Match {
+  id            String        @id @default(cuid())
+  gameId         String
+  tournamentId   String?
+  homeTeamId     String
+  awayTeamId     String
+  format         String?
+  roundLabel     String?
+  status         MatchStatus  @default(scheduled)
+  scheduledAt    DateTime?
+  startedAt      DateTime?
+  endedAt        DateTime?
+  homeScore      Int?
+  awayScore      Int?
+  streamUrl      String?
+  vodUrl         String?
+  patchedAt      DateTime?
+  game           Game          @relation(fields: [gameId], references: [id])
+  tournament     Tournament?   @relation(fields: [tournamentId], references: [id])
+  homeTeam       Team          @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeam       Team          @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  externalRefs   ExternalRef[]
+  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime      @default(now())
+
+  @@index([gameId, status, scheduledAt])
+  @@index([tournamentId])
+}
+
+model Transfer {
+  id           String    @id @default(cuid())
+  gameId        String
+  playerId      String
+  fromTeamId    String?
+  toTeamId      String?
+  type          String?
+  note          String?
+  effectiveAt   DateTime?
+  game          Game      @relation(fields: [gameId], references: [id])
+  player        Player    @relation(fields: [playerId], references: [id])
+  fromTeam      Team?     @relation("TransferFromTeam", fields: [fromTeamId], references: [id])
+  toTeam        Team?     @relation("TransferToTeam", fields: [toTeamId], references: [id])
+
+  @@index([gameId, effectiveAt])
+  @@index([playerId])
+}
+
+model ExternalRef {
+  id            String   @id @default(cuid())
+  source        String
+  entityType    String
+  entityId      String
+  externalId    String
+  externalUrl   String?
+  createdAt     DateTime @default(now())
+
+  @@unique([source, entityType, externalId])
+  @@index([entityType, entityId])
+}
